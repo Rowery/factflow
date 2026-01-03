@@ -1,0 +1,62 @@
+version: '3.8'
+
+services:
+  # PostgreSQL数据库
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:14}
+    environment:
+      POSTGRES_DB: factflow
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    networks:
+      - factflow-network
+
+  # 后端API服务
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        PYTHON_BASE_IMAGE: ${PYTHON_BASE_IMAGE:-python:3.9-slim}
+    environment:
+      DATABASE_URL: postgresql://postgres:password@postgres:5432/factflow
+      SECRET_KEY: ${SECRET_KEY:-your-secret-key-here-change-in-production}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.moonshot.cn/v1}
+      OPENAI_MODEL: ${OPENAI_MODEL:-kimi-k2-turbo-preview}
+    volumes:
+      - ./backend/uploads:/app/uploads
+    ports:
+      - "8000:8000"
+    depends_on:
+      - postgres
+    networks:
+      - factflow-network
+
+  # 前端应用
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NODE_BASE_IMAGE: ${NODE_BASE_IMAGE:-node:18-alpine}
+    ports:
+      - "3000:3000"
+    environment:
+      REACT_APP_API_URL: http://localhost:8000
+    depends_on:
+      - backend
+    networks:
+      - factflow-network
+
+volumes:
+  postgres_data:
+
+networks:
+  factflow-network:
+    driver: bridge
